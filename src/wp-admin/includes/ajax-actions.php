@@ -747,14 +747,56 @@ function wp_ajax_delete_tag() {
 		wp_die( -1 );
 	}
 
-	$taxonomy = ! empty( $_POST['taxonomy'] ) ? $_POST['taxonomy'] : 'post_tag';
+	$taxonomy = ! empty( $_POST['taxonomy'] ) ? sanitize_key( $_POST['taxonomy'] ) : 'post_tag';
 	$tag      = get_term( $tag_id, $taxonomy );
 
 	if ( ! $tag || is_wp_error( $tag ) ) {
+		if ( ! empty( $_POST['include_updated_rows'] ) ) {
+			wp_send_json_success( array( 'updated_rows' => array() ) );
+		}
 		wp_die( 1 );
 	}
 
+	$descendant_ids       = array();
+	$include_updated_rows = ! empty( $_POST['include_updated_rows'] );
+
+	if ( $include_updated_rows && is_taxonomy_hierarchical( $taxonomy ) ) {
+		$descendant_ids = get_terms(
+			array(
+				'taxonomy'   => $taxonomy,
+				'child_of'   => $tag_id,
+				'hide_empty' => false,
+				'fields'     => 'ids',
+			)
+		);
+
+		if ( is_wp_error( $descendant_ids ) ) {
+			$descendant_ids = array();
+		}
+	}
+
 	if ( wp_delete_term( $tag_id, $taxonomy ) ) {
+		if ( $include_updated_rows ) {
+			$updated_rows = array();
+
+			if ( ! empty( $descendant_ids ) ) {
+				$wp_list_table = _get_list_table( 'WP_Terms_List_Table', array( 'screen' => 'edit-' . $taxonomy ) );
+
+				foreach ( $descendant_ids as $descendant_id ) {
+					$descendant = get_term( $descendant_id, $taxonomy );
+
+					if ( $descendant && ! is_wp_error( $descendant ) ) {
+						$level = count( get_ancestors( $descendant->term_id, $taxonomy, 'taxonomy' ) );
+						ob_start();
+						$wp_list_table->single_row( $descendant, $level );
+						$updated_rows[ $descendant->term_id ] = ob_get_clean();
+					}
+				}
+			}
+
+			wp_send_json_success( array( 'updated_rows' => $updated_rows ) );
+		}
+
 		wp_die( 1 );
 	} else {
 		wp_die( 0 );

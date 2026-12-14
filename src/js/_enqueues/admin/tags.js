@@ -32,7 +32,7 @@ jQuery( function($) {
 			r = showNotice.warn();
 
 		if ( r ) {
-			data = t.attr('href').replace(/[^?]*\?/, '').replace(/action=delete/, 'action=delete-tag');
+			data = t.attr('href').replace(/[^?]*\?/, '').replace(/action=delete/, 'action=delete-tag') + '&include_updated_rows=1';
 
 			tr.children().css('backgroundColor', '#faafaa');
 
@@ -44,14 +44,24 @@ jQuery( function($) {
 			 * Makes a request to the server to delete the term that corresponds to the
 			 * delete term button.
 			 *
-			 * @param {string} r The response from the server.
+			 * @param {string|Object} r The response from the server.
 			 *
 			 * @return {void}
 			 */
 			$.post(ajaxurl, data, function(r){
 				var message;
-				if ( '1' == r ) {
+				if ( '1' == r || ( r && r.success ) ) {
 					$('#ajax-response').empty();
+
+					if ( r && r.success && r.data && r.data.updated_rows ) {
+						$.each( r.data.updated_rows, function( termId, rowHtml ) {
+							var existingRow = $( '#tag-' + termId );
+							if ( existingRow.length ) {
+								existingRow.replaceWith( rowHtml );
+							}
+						} );
+					}
+
 					let nextFocus = tr.next( 'tr' ).find( 'a.row-title' );
 					let prevFocus = tr.prev( 'tr' ).find( 'a.row-title' );
 					// If there is neither a next row or a previous row, focus the tag input field.
